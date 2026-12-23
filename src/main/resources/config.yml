@@ -1,0 +1,18 @@
+# TudyWorth Yapılandırması (MiniMessage formatı desteklenir)
+
+storage:
+  type: sqlite
+  file: "data/tudyworth.db"
+
+display:
+  default-enabled: true
+  # worth.yml içinde özel fiyatı olmayan tüm eşyalar için varsayılan birim değer (0 yapılırsa sadece listedekiler gösterilir)
+  default-worth: 1.0
+  # Eşyanın altındaki (lore) değer satırı formatı (her zaman birim değer gösterilir ki aynı tür eşyalar sorunsuz birleşsin)
+  lore-format: "<gray>ᴅᴇɢᴇʀ: </gray><aqua>$<value></aqua>"
+
+# Otomatik Güncelleme (GitHub Releases)
+auto-update: false
+update-checker:
+  enabled: true
+  github-repo: "TudyProjects/TudyWorth"

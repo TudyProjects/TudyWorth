@@ -1,0 +1,32 @@
+name: TudyWorth
+version: '${version}'
+main: com.tudysmp.tudyworth.TudyWorthPlugin
+api-version: '26.4.1'
+softdepend: [Vault, Essentials]
+description: Eşya değer gösterimi, /worth, /worthtoggle ve Türkçe /para /bakiye eklentisi.
+authors:
+  - tudy314
+commands:
+  worth:
+    description: Elindeki eşyanın satış değerini gösterir.
+    aliases: [deger]
+    usage: /worth
+  worthtoggle:
+    description: Eşyaların üzerinde değer yazısını açar veya kapatır.
+    aliases: [degerac, degerkapat]
+    usage: /worthtoggle
+  para:
+    description: Kendi veya başka bir oyuncunun bakiyesini gösterir.
+    aliases: [bakiye, bal, balance]
+    usage: /para [oyuncu]
+  pay:
+    description: Başka bir oyuncuya para gönderir.
+    aliases: [paragonder]
+    usage: /pay <oyuncu> <miktar>
+  tudyworth:
+    description: TudyWorth yönetim komutu.
+    usage: /tudyworth reload
+permissions:
+  tudyworth.admin:
+    description: TudyWorth yönetim ve reload yetkisi.
+    default: op

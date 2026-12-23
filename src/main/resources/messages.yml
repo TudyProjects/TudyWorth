@@ -1,0 +1,71 @@
+# TudyWorth Mesaj Yapılandırması
+# type: CHAT | ACTIONBAR | TITLE
+
+messages:
+  only-players:
+    type: CHAT
+    text: "<gray>Bu komut sadece oyuncular tarafından kullanılabilir.</gray>"
+
+  no-permission:
+    type: CHAT
+    text: "<gray>Bu komutu kullanmak için yetkin yok.</gray>"
+
+  no-item-in-hand:
+    type: ACTIONBAR
+    text: "<gray>Elinde bir eşya tutmalısın.</gray>"
+
+  item-no-worth:
+    type: ACTIONBAR
+    text: "<gray>Elindeki eşyanın (<white><item></white>) satış değeri bulunmuyor.</gray>"
+
+  item-worth:
+    type: CHAT
+    text: "<white><item></white> <gray>(x<amount>):</gray> <aqua>~<total>$</aqua> <gray>(Adet: ~<unit>$)</gray>"
+
+  worth-display-enabled:
+    type: ACTIONBAR
+    text: "<gray>Eşya üzerinde değer gösterimi <aqua>açıldı</aqua>.</gray>"
+
+  worth-display-disabled:
+    type: ACTIONBAR
+    text: "<gray>Eşya üzerinde değer gösterimi <white>kapatıldı</white>.</gray>"
+
+  balance-self:
+    type: CHAT
+    text: "<gray>Bakiye:</gray> <aqua>$<balance></aqua>"
+
+  balance-other:
+    type: CHAT
+    text: "<white><target></white> <gray>Bakiyesi:</gray> <aqua>$<balance></aqua>"
+
+  pay-usage:
+    type: CHAT
+    text: "<gray>Kullanım: <white>/pay <oyuncu> <miktar></white></gray>"
+
+  pay-self:
+    type: ACTIONBAR
+    text: "<gray>Kendine para gönderemezsin.</gray>"
+
+  pay-invalid-amount:
+    type: ACTIONBAR
+    text: "<gray>Geçerli bir pozitif miktar girmelisin. (Örn: 100, 10k, 1m)</gray>"
+
+  pay-insufficient:
+    type: ACTIONBAR
+    text: "<gray>Yetersiz bakiye. Mevcut bakiyen: <aqua>$<balance></aqua></gray>"
+
+  pay-sent:
+    type: CHAT
+    text: "<white><target></white> <gray>oyuncusuna</gray> <aqua>$<amount></aqua> <gray>gönderildi.</gray>"
+
+  pay-received:
+    type: CHAT
+    text: "<white><sender></white> <gray>sana</gray> <aqua>$<amount></aqua> <gray>gönderdi.</gray>"
+
+  player-not-found:
+    type: ACTIONBAR
+    text: "<white><target></white> <gray>adlı oyuncu bulunamadı.</gray>"
+
+  reloaded:
+    type: CHAT
+    text: "<gray>TudyWorth yapılandırması, fiyat listesi ve mesajları yenilendi.</gray>"
