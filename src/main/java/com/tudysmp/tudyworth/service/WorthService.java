@@ -1,6 +1,5 @@
 package com.tudysmp.tudyworth.service;
 
-import com.tudysmp.tudyworth.storage.StorageProvider;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -8,11 +7,14 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.ShulkerBox;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -30,26 +32,26 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class WorthService {
 
-    private static final DecimalFormat PRICE_FORMAT = new DecimalFormat("#,##0.##");
+    private static final ThreadLocal<DecimalFormat> PRICE_FORMAT = ThreadLocal.withInitial(() -> new DecimalFormat("#,##0.##"));
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private final JavaPlugin plugin;
     private final MessageService messageService;
-    private final StorageProvider storageProvider;
     private final Path worthPath;
-    private final NamespacedKey worthTagKey;
+    private final NamespacedKey toggleKey;
+    private final NamespacedKey legacyWorthTagKey;
+    private final Map<UUID, Boolean> displayEnabledCache = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> customGuiTopSize = new ConcurrentHashMap<>();
 
     private volatile Map<Material, Double> prices = new EnumMap<>(Material.class);
-    private final Map<UUID, Boolean> displayEnabled = new ConcurrentHashMap<>();
 
-    public WorthService(JavaPlugin plugin, MessageService messageService, StorageProvider storageProvider) {
+    public WorthService(JavaPlugin plugin, MessageService messageService) {
         this.plugin = plugin;
         this.messageService = messageService;
-        this.storageProvider = storageProvider;
         this.worthPath = plugin.getDataPath().resolve("worth.yml");
-        this.worthTagKey = new NamespacedKey(plugin, "worth_lore");
+        this.toggleKey = new NamespacedKey(plugin, "worth_display");
+        this.legacyWorthTagKey = new NamespacedKey(plugin, "worth_lore");
         reloadPrices();
-        loadPlayersAsync();
     }
 
     public void reloadPrices() {
@@ -58,6 +60,9 @@ public final class WorthService {
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(worthPath.toFile());
         ConfigurationSection section = yaml.getConfigurationSection("worth");
+        if (section == null) {
+            section = yaml.getConfigurationSection("price-list");
+        }
         Map<Material, Double> loaded = new EnumMap<>(Material.class);
         if (section != null) {
             for (String key : section.getKeys(false)) {
@@ -73,28 +78,46 @@ public final class WorthService {
         this.prices = loaded;
     }
 
-    public void loadPlayersAsync() {
-        storageProvider.init()
-                .thenCompose(v -> storageProvider.loadAllDisplayStates())
-                .thenAccept(displayEnabled::putAll);
+    public void cachePlayerToggle(Player player) {
+        boolean def = plugin.getConfig().getBoolean("display.default-enabled", true);
+        Byte val = player.getPersistentDataContainer().get(toggleKey, PersistentDataType.BYTE);
+        displayEnabledCache.put(player.getUniqueId(), val == null ? def : val != 0);
     }
 
-    public void shutdown() {
-        storageProvider.shutdown();
+    public void clearPlayerCache(UUID uuid) {
+        displayEnabledCache.remove(uuid);
+        customGuiTopSize.remove(uuid);
+    }
+
+    public void setCustomGuiTopSize(UUID uuid, int size) {
+        customGuiTopSize.put(uuid, size);
+    }
+
+    public void clearCustomGuiTopSize(UUID uuid) {
+        customGuiTopSize.remove(uuid);
+    }
+
+    public int getCustomGuiTopSize(UUID uuid) {
+        return customGuiTopSize.getOrDefault(uuid, 0);
     }
 
     public boolean isDisplayEnabled(UUID uuid) {
-        boolean def = plugin.getConfig().getBoolean("display.default-enabled", true);
-        return displayEnabled.getOrDefault(uuid, def);
+        Boolean cached = displayEnabledCache.get(uuid);
+        if (cached != null) {
+            return cached;
+        }
+        return plugin.getConfig().getBoolean("display.default-enabled", true);
     }
 
     public boolean toggleDisplay(UUID uuid) {
         boolean next = !isDisplayEnabled(uuid);
-        displayEnabled.put(uuid, next);
-        storageProvider.saveDisplayState(uuid, next);
-        Player online = Bukkit.getPlayer(uuid);
-        if (online != null && online.isOnline()) {
-            online.getScheduler().run(plugin, t -> refreshPlayerInventory(online), null);
+        displayEnabledCache.put(uuid, next);
+        Player player = Bukkit.getPlayer(uuid);
+        if (player != null && player.isOnline()) {
+            player.getScheduler().run(plugin, t -> {
+                player.getPersistentDataContainer().set(toggleKey, PersistentDataType.BYTE, (byte) (next ? 1 : 0));
+                player.updateInventory();
+            }, null);
         }
         return next;
     }
@@ -107,137 +130,135 @@ public final class WorthService {
         if (explicit != null) {
             return explicit;
         }
-        return Math.max(0.0, plugin.getConfig().getDouble("display.default-worth", 1.0));
+        return Math.max(0.0, plugin.getConfig().getDouble("display.default-worth", 0.0));
+    }
+
+    public boolean isIncludeShulkerBoxWorth() {
+        return plugin.getConfig().getBoolean("display.shulker-include-box-worth", false);
+    }
+
+    public double getItemWorth(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return 0.0;
+        }
+        Material mat = item.getType();
+        if ((mat == Material.SHULKER_BOX || mat.name().endsWith("_SHULKER_BOX"))
+                && item.hasItemMeta()
+                && item.getItemMeta() instanceof BlockStateMeta bsm
+                && bsm.getBlockState() instanceof ShulkerBox shulker) {
+            Inventory inv = shulker.getInventory();
+            double contentsWorth = 0.0;
+            for (int i = 0; i < inv.getSize(); i++) {
+                ItemStack inner = inv.getItem(i);
+                if (inner != null && !inner.getType().isAir()) {
+                    contentsWorth += getItemWorth(inner);
+                }
+            }
+            if (contentsWorth > 0.0) {
+                return isIncludeShulkerBoxWorth()
+                        ? contentsWorth + (getUnitWorth(mat) * item.getAmount())
+                        : contentsWorth;
+            }
+        }
+        double unit = getUnitWorth(mat);
+        return unit > 0.0 ? unit * item.getAmount() : 0.0;
+    }
+
+    public Component buildWorthLine(double totalWorth) {
+        String format = resolveLoreFormat();
+        return messageService.parse(format, Placeholder.unparsed("value", formatPrice(totalWorth)))
+                .decoration(TextDecoration.ITALIC, false);
     }
 
     public String formatPrice(double value) {
+        DecimalFormat fmt = PRICE_FORMAT.get();
         if (value >= 1_000_000_000_000.0) {
-            return PRICE_FORMAT.format(value / 1_000_000_000_000.0) + "T";
+            return fmt.format(value / 1_000_000_000_000.0) + "T";
         }
         if (value >= 1_000_000_000.0) {
-            return PRICE_FORMAT.format(value / 1_000_000_000.0) + "B";
+            return fmt.format(value / 1_000_000_000.0) + "B";
         }
         if (value >= 1_000_000.0) {
-            return PRICE_FORMAT.format(value / 1_000_000.0) + "M";
+            return fmt.format(value / 1_000_000.0) + "M";
         }
         if (value >= 1_000.0) {
-            return PRICE_FORMAT.format(value / 1_000.0) + "K";
+            return fmt.format(value / 1_000.0) + "K";
         }
-        return PRICE_FORMAT.format(value);
+        return fmt.format(value);
     }
 
-    public void refreshPlayerInventory(Player player) {
-        boolean enabled = isDisplayEnabled(player.getUniqueId());
-        PlayerInventory inv = player.getInventory();
-        for (int i = 0; i < inv.getSize(); i++) {
-            ItemStack item = inv.getItem(i);
-            if (item == null || item.getType().isAir()) {
-                continue;
-            }
-            if (enabled) {
-                applyWorthLore(item);
-            } else {
-                stripWorthLore(item);
-            }
+    /**
+     * Returns a client-side decorated copy of the item with stack-total worth lore,
+     * leaving the actual server-side ItemStack untouched (zero stacking issues).
+     */
+    public ItemStack decorateClientItem(ItemStack original) {
+        if (original == null || original.getType().isAir()) {
+            return original;
         }
-    }
-
-    public void applyWorthLore(ItemStack item) {
-        if (item == null || item.getType().isAir()) {
-            return;
-        }
-        double unit = getUnitWorth(item.getType());
+        double unit = getUnitWorth(original.getType());
         if (unit <= 0.0) {
-            stripWorthLore(item);
-            return;
+            return original;
         }
-
-        // Display total stack value (unit * amount); WorthListener handles seamless stacking across different stack sizes
-        double shownValue = unit * item.getAmount();
-
-        ItemMeta meta = item.getItemMeta();
+        ItemStack copy = original.clone();
+        ItemMeta meta = copy.getItemMeta();
         if (meta == null) {
-            return;
+            return original;
         }
-
         List<Component> lore = meta.hasLore() && meta.lore() != null
                 ? new ArrayList<>(meta.lore())
                 : new ArrayList<>();
 
         removeExistingWorthLines(lore);
 
-        String format = plugin.getConfig().getString("display.lore-format", "<gray>DEĞER: </gray><#00FF00>~<value>$</#00FF00>");
-        Component worthLine = messageService.parse(format, Placeholder.unparsed("value", formatPrice(shownValue)))
+        double total = unit * copy.getAmount();
+        String format = resolveLoreFormat();
+        Component worthLine = messageService.parse(format, Placeholder.unparsed("value", formatPrice(total)))
                 .decoration(TextDecoration.ITALIC, false);
         lore.add(worthLine);
-
         meta.lore(lore);
-        meta.getPersistentDataContainer().set(worthTagKey, PersistentDataType.BYTE, (byte) 1);
-        item.setItemMeta(meta);
+        copy.setItemMeta(meta);
+        return copy;
     }
 
-    public void stripWorthLore(ItemStack item) {
-        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
-            return;
+    private String resolveLoreFormat() {
+        String loc = plugin.getConfig().getString("locale", "en").trim().toLowerCase(Locale.ROOT);
+        if ("tr".equals(loc)) {
+            return plugin.getConfig().getString("display.lore-format-tr", "<gray>ᴅᴇɢᴇʀ: </gray><aqua>$<value></aqua>");
         }
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) {
-            return;
-        }
-        boolean hasTag = meta.getPersistentDataContainer().has(worthTagKey, PersistentDataType.BYTE);
-        if (!hasTag && (!meta.hasLore() || meta.lore() == null)) {
-            return;
-        }
-
-        List<Component> lore = meta.hasLore() && meta.lore() != null
-                ? new ArrayList<>(meta.lore())
-                : new ArrayList<>();
-        boolean removed = removeExistingWorthLines(lore);
-        if (removed || hasTag) {
-            meta.lore(lore.isEmpty() ? null : lore);
-            meta.getPersistentDataContainer().remove(worthTagKey);
-            item.setItemMeta(meta);
-        }
+        return plugin.getConfig().getString("display.lore-format-en", "<gray>ᴡᴏʀᴛʜ: </gray><aqua>$<value></aqua>");
     }
 
-    public boolean areSameIgnoringWorth(ItemStack a, ItemStack b) {
-        if (a == null || b == null || a.getType().isAir() || b.getType().isAir()) {
-            return false;
+    /**
+     * One-time cleanup for items that had server-side worth lore from older versions.
+     */
+    public void stripLegacyWorthFromInventory(Player player) {
+        PlayerInventory inv = player.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack item = inv.getItem(i);
+            if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+                continue;
+            }
+            ItemMeta meta = item.getItemMeta();
+            if (meta == null) continue;
+            boolean hasTag = meta.getPersistentDataContainer().has(legacyWorthTagKey, PersistentDataType.BYTE);
+            List<Component> lore = meta.hasLore() && meta.lore() != null ? new ArrayList<>(meta.lore()) : new ArrayList<>();
+            boolean removed = removeExistingWorthLines(lore);
+            if (hasTag || removed) {
+                meta.lore(lore.isEmpty() ? null : lore);
+                meta.getPersistentDataContainer().remove(legacyWorthTagKey);
+                item.setItemMeta(meta);
+            }
         }
-        if (a.getType() != b.getType()) {
-            return false;
-        }
-        ItemStack cleanA = a.clone();
-        cleanA.setAmount(1);
-        stripWorthLore(cleanA);
-
-        ItemStack cleanB = b.clone();
-        cleanB.setAmount(1);
-        stripWorthLore(cleanB);
-
-        return cleanA.isSimilar(cleanB);
+        player.updateInventory();
     }
 
-    private boolean removeExistingWorthLines(List<Component> lore) {
-        String configuredPrefix = "";
-        String format = plugin.getConfig().getString("display.lore-format", "");
-        int idx = format.indexOf("<value>");
-        if (idx > 0) {
-            configuredPrefix = PLAIN.serialize(messageService.parse(format.substring(0, idx)))
-                    .trim()
-                    .toLowerCase(Locale.ROOT);
-        }
-        final String dynamicPrefix = configuredPrefix;
-
+    public boolean removeExistingWorthLines(List<Component> lore) {
         return lore.removeIf(line -> {
             String plain = PLAIN.serialize(line).trim();
             String lower = plain.toLowerCase(Locale.ROOT);
             String upper = plain.toUpperCase(Locale.ROOT);
-            if (upper.startsWith("DEĞER:") || upper.startsWith("DEGER:")
-                    || lower.startsWith("ᴅᴇɢᴇʀ:") || lower.startsWith("ᴅᴇğᴇʀ:")) {
-                return true;
-            }
-            return !dynamicPrefix.isEmpty() && lower.startsWith(dynamicPrefix);
+            return upper.startsWith("DEĞER:") || upper.startsWith("DEGER:") || upper.startsWith("WORTH:")
+                    || lower.startsWith("ᴅᴇɢᴇʀ:") || lower.startsWith("ᴅᴇğᴇʀ:") || lower.startsWith("ᴡᴏʀᴛʜ:");
         });
     }
 }

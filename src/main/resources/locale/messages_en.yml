@@ -1,0 +1,71 @@
+# TudyWorth Messages (English)
+# type: CHAT | ACTIONBAR | TITLE
+
+messages:
+  only-players:
+    type: CHAT
+    text: "<gray>This command can only be used by players.</gray>"
+
+  no-permission:
+    type: CHAT
+    text: "<gray>You do not have permission to use this command.</gray>"
+
+  no-item-in-hand:
+    type: ACTIONBAR
+    text: "<gray>Hold an item in your hand.</gray>"
+
+  item-no-worth:
+    type: ACTIONBAR
+    text: "<gray>The item in your hand (<white><item></white>) has no sell value.</gray>"
+
+  item-worth:
+    type: CHAT
+    text: "<white><item></white> <gray>(x<amount>):</gray> <aqua>$<total></aqua> <gray>(Unit: $<unit>)</gray>"
+
+  worth-display-enabled:
+    type: ACTIONBAR
+    text: "<gray>Item worth lore <aqua>enabled</aqua>.</gray>"
+
+  worth-display-disabled:
+    type: ACTIONBAR
+    text: "<gray>Item worth lore <white>disabled</white>.</gray>"
+
+  balance-self:
+    type: CHAT
+    text: "<gray>Balance:</gray> <aqua>$<balance></aqua>"
+
+  balance-other:
+    type: CHAT
+    text: "<white><target></white> <gray>Balance:</gray> <aqua>$<balance></aqua>"
+
+  pay-usage:
+    type: CHAT
+    text: "<gray>Usage: <white>/pay <player> <amount></white></gray>"
+
+  pay-self:
+    type: ACTIONBAR
+    text: "<gray>You cannot pay yourself.</gray>"
+
+  pay-invalid-amount:
+    type: ACTIONBAR
+    text: "<gray>Enter a valid positive amount (e.g. 100, 10k, 1m).</gray>"
+
+  pay-insufficient:
+    type: ACTIONBAR
+    text: "<gray>Insufficient funds. Balance: <aqua>$<balance></aqua></gray>"
+
+  pay-sent:
+    type: CHAT
+    text: "<gray>Sent <aqua>$<amount></aqua> to <white><target></white>.</gray>"
+
+  pay-received:
+    type: CHAT
+    text: "<gray>Received <aqua>$<amount></aqua> from <white><sender></white>.</gray>"
+
+  player-not-found:
+    type: ACTIONBAR
+    text: "<white><target></white> <gray>was not found.</gray>"
+
+  reloaded:
+    type: CHAT
+    text: "<gray>TudyWorth configuration, prices, and messages reloaded.</gray>"

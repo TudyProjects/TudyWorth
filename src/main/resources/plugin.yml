@@ -2,7 +2,7 @@ name: TudyWorth
 version: '${version}'
 main: com.tudysmp.tudyworth.TudyWorthPlugin
 api-version: '26.4.1'
-softdepend: [Vault, Essentials]
+softdepend: [Vault, Essentials, packetevents]
 description: Eşya değer gösterimi, /worth, /worthtoggle ve Türkçe /para /bakiye eklentisi.
 authors:
   - tudy314

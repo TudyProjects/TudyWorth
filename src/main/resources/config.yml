@@ -1,17 +1,18 @@
-# TudyWorth Yapılandırması (MiniMessage formatı desteklenir)
-
-storage:
-  type: sqlite
-  file: "data/tudyworth.db"
+# TudyWorth Configuration
+# Language: en (English) | tr (Türkçe)
+locale: en
 
 display:
   default-enabled: true
-  # worth.yml içinde özel fiyatı olmayan tüm eşyalar için varsayılan birim değer (0 yapılırsa sadece listedekiler gösterilir)
-  default-worth: 1.0
-  # Eşyanın altındaki (lore) değer satırı formatı (her zaman birim değer gösterilir ki aynı tür eşyalar sorunsuz birleşsin)
-  lore-format: "<gray>ᴅᴇɢᴇʀ: </gray><aqua>$<value></aqua>"
+  # Default unit price for items not listed in worth.yml (0 = only listed items show worth)
+  default-worth: 0.0
+  # When a Shulker Box has items inside, include the empty box price on top of its contents
+  shulker-include-box-worth: false
+  # Client-side packet lore formats per locale
+  lore-format-en: "<gray>ᴡᴏʀᴛʜ: </gray><aqua>$<value></aqua>"
+  lore-format-tr: "<gray>ᴅᴇɢᴇʀ: </gray><aqua>$<value></aqua>"
 
-# Otomatik Güncelleme (GitHub Releases)
+# Automatic Updates (GitHub Releases)
 auto-update: false
 update-checker:
   enabled: true

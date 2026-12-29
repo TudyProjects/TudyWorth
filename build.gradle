@@ -22,10 +22,15 @@ repositories {
         name = 'papermc'
         url = 'https://repo.papermc.io/repository/maven-public/'
     }
+    maven {
+        name = 'codemc'
+        url = 'https://repo.codemc.io/repository/maven-releases/'
+    }
 }
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.4.1.build.+'
+    compileOnly 'com.github.retrooper:packetevents-spigot:2.14.0'
 }
 
 tasks.withType(JavaCompile).configureEach {

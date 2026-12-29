@@ -1,15 +1,18 @@
 package com.tudysmp.tudyworth;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.tudysmp.tudyworth.command.WorthCommandHandler;
 import com.tudysmp.tudyworth.listener.WorthListener;
+import com.tudysmp.tudyworth.listener.WorthPacketListener;
 import com.tudysmp.tudyworth.service.MessageService;
 import com.tudysmp.tudyworth.service.WorthService;
-import com.tudysmp.tudyworth.storage.StorageFactory;
-import com.tudysmp.tudyworth.storage.StorageProvider;
 import com.tudysmp.tudyworth.util.EconomyHook;
+import com.tudysmp.tudyworth.util.UpdateChecker;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -21,6 +24,7 @@ public final class TudyWorthPlugin extends JavaPlugin {
 
     private MessageService messageService;
     private WorthService worthService;
+    private PacketListenerCommon packetListener;
 
     @Override
     public void onEnable() {
@@ -29,11 +33,18 @@ public final class TudyWorthPlugin extends JavaPlugin {
         saveConfig();
 
         this.messageService = new MessageService(this);
-        StorageProvider provider = StorageFactory.create(this, "data/tudyworth.db");
-        this.worthService = new WorthService(this, messageService, provider);
+        this.worthService = new WorthService(this, messageService);
         EconomyHook economyHook = new EconomyHook();
 
         getServer().getPluginManager().registerEvents(new WorthListener(this, worthService), this);
+
+        if (getServer().getPluginManager().isPluginEnabled("packetevents")) {
+            this.packetListener = PacketEvents.getAPI().getEventManager()
+                    .registerListener(new WorthPacketListener(worthService));
+            getComponentLogger().info(Component.text("TudyWorth PacketEvents client-side lore hook active!", NamedTextColor.AQUA));
+        } else {
+            getLogger().warning("PacketEvents not found! Item worth lore requires PacketEvents; /worth and /para will still work.");
+        }
 
         WorthCommandHandler handler = new WorthCommandHandler(this, worthService, economyHook, messageService);
         for (String cmdName : List.of("worth", "worthtoggle", "para", "pay", "tudyworth")) {
@@ -44,14 +55,15 @@ public final class TudyWorthPlugin extends JavaPlugin {
             }
         }
 
-                new com.tudysmp.tudyworth.util.UpdateChecker(this).checkAsync();
-getComponentLogger().info(Component.text("TudyWorth başarıyla yüklendi!", NamedTextColor.GREEN));
+        new UpdateChecker(this).checkAsync();
+        getComponentLogger().info(Component.text("TudyWorth enabled!", NamedTextColor.AQUA));
     }
 
     @Override
     public void onDisable() {
-        if (worthService != null) {
-            worthService.shutdown();
+        if (packetListener != null && getServer().getPluginManager().isPluginEnabled("packetevents")) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
+            packetListener = null;
         }
     }
 
@@ -63,7 +75,7 @@ getComponentLogger().info(Component.text("TudyWorth başarıyla yüklendi!", Nam
         if (worthService != null) {
             worthService.reloadPrices();
             for (Player p : Bukkit.getOnlinePlayers()) {
-                worthService.refreshPlayerInventory(p);
+                p.updateInventory();
             }
         }
     }
@@ -76,7 +88,7 @@ getComponentLogger().info(Component.text("TudyWorth başarıyla yüklendi!", Nam
         return worthService != null && worthService.toggleDisplay(uuid);
     }
 
-    public double getUnitWorth(org.bukkit.Material material) {
+    public double getUnitWorth(Material material) {
         return worthService != null ? worthService.getUnitWorth(material) : 0.0;
     }
 }

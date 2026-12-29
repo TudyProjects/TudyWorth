@@ -87,14 +87,14 @@ public final class WorthCommandHandler implements TabExecutor {
                 return true;
             }
 
-            double unit = worthService.getUnitWorth(item.getType());
+            double total = worthService.getItemWorth(item);
+            double unit = item.getAmount() > 0 ? total / item.getAmount() : total;
             String itemName = formatMaterialName(item.getType().name());
-            if (unit <= 0.0) {
+            if (total <= 0.0) {
                 messageService.send(player, "item-no-worth", Placeholder.unparsed("item", itemName));
                 return true;
             }
 
-            double total = unit * item.getAmount();
             messageService.send(
                     player,
                     "item-worth",
@@ -183,10 +183,24 @@ public final class WorthCommandHandler implements TabExecutor {
         messageService.send(player, "pay-sent",
                 Placeholder.unparsed("target", target.getName()),
                 Placeholder.unparsed("amount", formatted));
-        messageService.send(target, "pay-received",
-                Placeholder.unparsed("sender", player.getName()),
-                Placeholder.unparsed("amount", formatted));
+        if (isPayAlertsEnabled(target.getUniqueId())) {
+            messageService.send(target, "pay-received",
+                    Placeholder.unparsed("sender", player.getName()),
+                    Placeholder.unparsed("amount", formatted));
+        }
         return true;
+    }
+
+    private boolean isPayAlertsEnabled(java.util.UUID uuid) {
+        org.bukkit.plugin.Plugin settings = Bukkit.getPluginManager().getPlugin("TudySettings");
+        if (settings == null || !settings.isEnabled()) return true;
+        try {
+            java.lang.reflect.Method m = settings.getClass().getMethod("isPayAlertsEnabled", java.util.UUID.class);
+            Object res = m.invoke(settings, uuid);
+            return !(res instanceof Boolean b) || b;
+        } catch (ReflectiveOperationException ignored) {
+            return true;
+        }
     }
 
     private double parseAmount(String raw) {
